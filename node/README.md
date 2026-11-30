@@ -121,10 +121,14 @@ const result = await client.extractFile(await readFile('receipt.jpg'), {
 
 - The media type is read from the bytes: `image/png` or `image/jpeg` for those
   signatures, otherwise `application/pdf`. Set `mediaType` to override.
+- Reading the type from the bytes comes in the release after `@struct-x/sdk`
+  0.6.0. On 0.6.0, `mediaType` defaults to `'application/pdf'`, so set
+  `mediaType: 'image/jpeg'` (or `'image/png'`) for an image.
 - Limits: PDFs 5-20 MB by plan, up to 100 pages. Images up to 7 MB (5 MB on the
-  free plan) and 8000 px per side; a larger image, or a PNG over 8000 px,
-  rejects with `StructXError` before it is uploaded. The API checks a JPEG's
-  size.
+  free plan) and 8000 px per side. An image over 7 MB, or a PNG over 8000 px,
+  rejects with `StructXError` before it is uploaded. The free plan's 5 MB limit
+  and a JPEG's pixel dimensions are checked by the API after upload (413
+  `document_too_large`).
 - Never retried automatically: the server may still finish, and charge for, a
   document after the client gives up. Use `templateSlug` instead of `schema`
   for a catalog template.

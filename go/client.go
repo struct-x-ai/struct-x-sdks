@@ -275,8 +275,8 @@ func detectMediaType(document []byte) string {
 }
 
 // pngDimensions reads width and height from a PNG's IHDR chunk; ok is false
-// when it has none there. The API reads the same 24 bytes; a JPEG's size is
-// left to the API.
+// when it has none there. The API reads the same 24 bytes; a JPEG's pixel
+// dimensions are left to the API.
 func pngDimensions(document []byte) (width, height uint32, ok bool) {
 	if len(document) < 24 || !bytes.HasPrefix(document, pngMagic) || string(document[12:16]) != "IHDR" {
 		return 0, 0, false

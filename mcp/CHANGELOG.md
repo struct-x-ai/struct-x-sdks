@@ -8,7 +8,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **`structx_extract_document` accepts PNG and JPEG images** as well as PDFs, from `file_path` or `document_base64`. The type is read from the file's first bytes (a `%PDF-`, PNG or JPEG signature; the name is not used) and passed to `extract_file()` as `media_type`, so the installed `structx-sdk` 0.6.0 sends images correctly too and the dependency is unchanged. Anything else is still refused before any request ("only PDF, PNG and JPEG files are supported"), so an agent still can't be steered into uploading a key or config file.
-- Images over the API's limits are refused before upload: more than 7 MiB, or a PNG wider or taller than 8000 px (read from its IHDR header). The API checks a JPEG's size and the free plan's 5 MiB limit.
+- Images over 7 MiB, and PNGs wider or taller than 8000 px (read from the IHDR header), are refused before upload. The free plan's 5 MiB limit and a JPEG's pixel dimensions are checked by the API after upload (413 `document_too_large`).
 
 ### Changed
 

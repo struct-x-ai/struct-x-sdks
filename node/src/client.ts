@@ -142,7 +142,8 @@ function detectMediaType(bytes: Uint8Array): string {
 }
 
 /** [width, height] from a PNG's IHDR chunk, or null if it has none there. The
- *  API reads the same 24 bytes; a JPEG's size is left to the API. */
+ *  API reads the same 24 bytes; a JPEG's pixel dimensions are left to the
+ *  API. */
 function pngDimensions(bytes: Uint8Array): [number, number] | null {
   if (bytes.length < 24 || !startsWith(bytes, PNG_MAGIC)) return null;
   if (String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!) !== 'IHDR') return null;

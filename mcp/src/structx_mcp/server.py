@@ -220,8 +220,8 @@ def _document_media_type(data: bytes) -> str:
             "image is larger than 7 MB; the API accepts PNG and JPEG images up to 7 MB "
             "(5 MB on the free plan)"
         )
-    # A PNG's size is in its IHDR chunk (the API reads the same bytes); a
-    # JPEG's is left to the API.
+    # A PNG's pixel dimensions are in its IHDR chunk (the API reads the same
+    # bytes); a JPEG's are left to the API, as is the free plan's 5 MiB limit.
     if media_type == "image/png" and len(data) >= 24 and data[12:16] == b"IHDR":
         width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
         if max(width, height) > _IMAGE_MAX_EDGE_PX:

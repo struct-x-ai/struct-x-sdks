@@ -101,10 +101,14 @@ out, err := client.ExtractFile(ctx, data, structx.ExtractFileRequest{
 
 - The media type is read from the bytes: `image/png` or `image/jpeg` for those
   signatures, otherwise `application/pdf`. Set `MediaType` to override.
+- Reading the type from the bytes comes in the release after Go module v0.3.0.
+  On v0.3.0, an empty `MediaType` means `"application/pdf"`, so set
+  `MediaType: "image/jpeg"` (or `"image/png"`) for an image.
 - Limits: PDFs 5-20 MB by plan, up to 100 pages. Images up to 7 MB (5 MB on the
-  free plan) and 8000 px per side; a larger image, or a PNG over 8000 px,
-  returns an error wrapping `ErrStructX` before it is uploaded. The API checks
-  a JPEG's size.
+  free plan) and 8000 px per side. An image over 7 MB, or a PNG over 8000 px,
+  returns an error wrapping `ErrStructX` before it is uploaded. The free plan's
+  5 MB limit and a JPEG's pixel dimensions are checked by the API after upload
+  (413 `document_too_large`).
 - Never retried automatically: the server may still finish, and charge for, a
   document after the client gives up. Set `TemplateSlug` instead of `Schema`
   for a catalog template.

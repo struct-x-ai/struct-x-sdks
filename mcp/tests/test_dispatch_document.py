@@ -255,3 +255,19 @@ def test_windows_walk_refuses_a_link_part_way_along_the_path(tmp_path):
         srv._lstat_without_following(str(junction / "invoice.pdf"), os_name="nt")
     st = srv._lstat_without_following(str(real / "invoice.pdf"), os_name="nt")
     assert st.st_size == len(PDF)
+
+
+def test_posix_checks_only_the_final_component(tmp_path):
+    # The README's security note says this: off Windows, a file_path that is
+    # itself a symlink is refused, but a symlinked directory earlier in the
+    # path is followed (macOS's /tmp is one). Tighten both together.
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "invoice.pdf").write_bytes(PDF)
+    linkdir = tmp_path / "linkdir"
+    linkdir.symlink_to(real, target_is_directory=True)
+    st = srv._lstat_without_following(str(linkdir / "invoice.pdf"), os_name="posix")
+    assert st.st_size == len(PDF)
+    (tmp_path / "linkfile.pdf").symlink_to(real / "invoice.pdf")
+    with pytest.raises(StructXError, match="link"):
+        srv._lstat_without_following(str(tmp_path / "linkfile.pdf"), os_name="posix")

@@ -74,9 +74,14 @@ print(result.data, result.credits_used)
 - The media type is read from the file's first bytes: `image/png` or
   `image/jpeg` for those signatures, otherwise `application/pdf`. The file name
   is not used. Pass `media_type=` to override.
+- Reading the type from the bytes comes in the release after `structx-sdk`
+  0.6.0. On 0.6.0, `media_type` defaults to `"application/pdf"`, so pass
+  `media_type="image/jpeg"` (or `"image/png"`) for an image.
 - Limits: PDFs 5-20 MB by plan, up to 100 pages. Images up to 7 MB (5 MB on
-  the free plan) and 8000 px per side; a larger image, or a PNG over 8000 px,
-  raises `StructXError` before it is uploaded. The API checks a JPEG's size.
+  the free plan) and 8000 px per side. An image over 7 MB, or a PNG over
+  8000 px, raises `StructXError` before it is uploaded. The free plan's 5 MB
+  limit and a JPEG's pixel dimensions are checked by the API after upload
+  (413 `document_too_large`).
 - Not retried automatically: the server may still finish, and charge for, a
   document after the client gives up. Pass `template_slug=` instead of
   `schema=` to use a catalog template.

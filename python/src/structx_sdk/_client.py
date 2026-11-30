@@ -105,7 +105,8 @@ def _detect_media_type(data: bytes) -> str:
 
 def _png_dimensions(data: bytes) -> tuple[int, int] | None:
     """(width, height) from a PNG's IHDR chunk, or None if it has none there.
-    The API reads the same 24 bytes; a JPEG's size is left to the API."""
+    The API reads the same 24 bytes; a JPEG's pixel dimensions are left to
+    the API."""
     if len(data) < 24 or data[:8] != _PNG_MAGIC or data[12:16] != b"IHDR":
         return None
     return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")

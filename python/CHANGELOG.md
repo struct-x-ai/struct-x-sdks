@@ -8,7 +8,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **`extract_file()` accepts PNG and JPEG images** (sync and async), the way `POST /v1/extract/document` does now. `media_type` defaults to `None`, which means the type is read from the file's first bytes: `image/png` or `image/jpeg` for those signatures, otherwise `application/pdf`. The file name is not used. Pass `media_type` to override; it is sent as given.
-- An image over the API's limits raises `StructXError` before it is uploaded: more than 7 MiB (the API's per-image cap; the free plan's 5 MiB document limit applies too and is left to the API), or a PNG wider or taller than 8000 px (read from its IHDR header). The API checks a JPEG's size, as it does today.
+- An image over 7 MiB (the API's per-image cap), or a PNG wider or taller than 8000 px (read from its IHDR header), raises `StructXError` before it is uploaded. The free plan's 5 MiB document limit and a JPEG's pixel dimensions are checked by the API after upload (413 `document_too_large`).
 
 ### Compatibility
 
