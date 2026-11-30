@@ -118,10 +118,18 @@ def build_server(client: AsyncStructX | None = None) -> Server:
 
 
 # Documents: a client-side cap well above the API's 20 MB, only to stop an
-# accidental huge read; and the PDF magic, so an agent can't be steered into
-# uploading an arbitrary local file (a key, a config) as a "document".
+# accidental huge read; and the PDF / PNG / JPEG signatures, so an agent can't
+# be steered into uploading an arbitrary local file (a key, a config) as a
+# "document". The media type sent is the one the signature names: the API
+# checks it against the same bytes.
 _DOCUMENT_MAX_BYTES = 32 * 1024 * 1024
 _PDF_MAGIC = b"%PDF-"
+_PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+_JPEG_MAGIC = b"\xff\xd8\xff"
+# The API's per-image limits: 7 MiB of image bytes and 8000 px on the longest
+# side (a plan with a lower document limit, such as free at 5 MiB, gets that).
+_IMAGE_MAX_BYTES = 7 * 1024 * 1024
+_IMAGE_MAX_EDGE_PX = 8000
 
 
 _NETWORK_PREFIXES = ("\\\\", "//", "\\/", "/\\")  # \\host, //host and mixed forms
@@ -168,7 +176,7 @@ def _refuse_network_path(raw: str, *, os_name: str = os.name, drive_is_remote=No
             )
         drive = base[:2]
     if (drive_is_remote or _windows_drive_is_remote)(drive):
-        raise StructXError("file_path is on a network drive; copy the PDF to a local disk first")
+        raise StructXError("file_path is on a network drive; copy the file to a local disk first")
 
 
 def _is_link(st: os.stat_result) -> bool:
@@ -190,11 +198,42 @@ def _lstat_without_following(full: str, *, os_name: str = os.name) -> os.stat_re
         except OSError:
             raise StructXError(f"no such file: {full}") from None
         if _is_link(st):
-            raise StructXError("file_path is or goes through a link; pass the PDF's real path")
+            raise StructXError("file_path is or goes through a link; pass the file's real path")
     return st
 
 
-def _read_document_argument(arguments: dict[str, Any]) -> bytes:
+def _document_media_type(data: bytes) -> str:
+    """The media type the file's signature names, after the API's image
+    limits; StructXError for anything that is not a PDF, PNG or JPEG."""
+    if data.startswith(_PDF_MAGIC):
+        return "application/pdf"
+    if data.startswith(_PNG_MAGIC):
+        media_type = "image/png"
+    elif data.startswith(_JPEG_MAGIC):
+        media_type = "image/jpeg"
+    else:
+        raise StructXError(
+            "only PDF, PNG and JPEG files are supported (the file has no %PDF-, PNG or JPEG header)"
+        )
+    if len(data) > _IMAGE_MAX_BYTES:
+        raise StructXError(
+            "image is larger than 7 MB; the API accepts PNG and JPEG images up to 7 MB "
+            "(5 MB on the free plan)"
+        )
+    # A PNG's pixel dimensions are in its IHDR chunk (the API reads the same
+    # bytes); a JPEG's are left to the API, as is the free plan's 5 MiB limit.
+    if media_type == "image/png" and len(data) >= 24 and data[12:16] == b"IHDR":
+        width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        if max(width, height) > _IMAGE_MAX_EDGE_PX:
+            raise StructXError(
+                f"image is {width} x {height} px; the API accepts at most {_IMAGE_MAX_EDGE_PX} px "
+                "per side (about 2,500 px on the long edge is plenty)"
+            )
+    return media_type
+
+
+def _read_document_argument(arguments: dict[str, Any]) -> tuple[bytes, str]:
+    """The document's bytes and media type, from `file_path` or `document_base64`."""
     path = arguments.get("file_path")
     b64 = arguments.get("document_base64")
     if bool(path) == bool(b64):
@@ -218,9 +257,7 @@ def _read_document_argument(arguments: dict[str, Any]) -> bytes:
             raise StructXError("document_base64 is not valid base64") from None
     if len(data) > _DOCUMENT_MAX_BYTES:
         raise StructXError("document is larger than 32 MB; the API accepts at most 20 MB (by plan)")
-    if not data.startswith(_PDF_MAGIC):
-        raise StructXError("only PDF documents are supported (the file has no %PDF- header)")
-    return data
+    return data, _document_media_type(data)
 
 
 def _extract_options(options: Any) -> Any:
@@ -310,7 +347,7 @@ async def _dispatch(
         return result.model_dump()
 
     if name == "structx_extract_document":
-        data = _read_document_argument(arguments)
+        data, media_type = _read_document_argument(arguments)
         extract_file = getattr(sdk, "extract_file", None)
         if extract_file is None:
             raise StructXError(
@@ -326,6 +363,7 @@ async def _dispatch(
             fields=arguments.get("fields"),
             max_credits=arguments.get("max_credits"),
             options=arguments.get("options"),
+            media_type=media_type,
         )
         return result.model_dump()
 
