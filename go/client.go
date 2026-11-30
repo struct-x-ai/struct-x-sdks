@@ -239,6 +239,72 @@ const documentTimeout = 180 * time.Second
 // API itself accepts at most 20 MB, depending on the plan.
 const documentMaxBytes = 32 << 20
 
+// The media types the document route accepts: a PDF, or a PNG / JPEG image
+// where the API has images enabled. The API checks the declared type against
+// the file's first bytes (the signatures below), so ExtractFile reads the type
+// from the bytes too. Anything that is not a PNG or JPEG is sent as a PDF, as
+// before images, and the API decides.
+const (
+	pdfMediaType  = "application/pdf"
+	pngMediaType  = "image/png"
+	jpegMediaType = "image/jpeg"
+	// imageMaxBytes and imageMaxEdgePx are the API's per-image limits: 7 MiB
+	// of image bytes (so the base64 stays under the model vendor's per-image
+	// cap) and 8000 px on the longest side. A plan whose document limit is
+	// lower (free: 5 MiB) gets that lower limit; the API enforces it.
+	imageMaxBytes  = 7 << 20
+	imageMaxEdgePx = 8000
+)
+
+var (
+	pngMagic  = []byte("\x89PNG\r\n\x1a\n")
+	jpegMagic = []byte{0xff, 0xd8, 0xff}
+)
+
+// detectMediaType returns image/png or image/jpeg when document starts with
+// that signature, else application/pdf (the API checks a PDF's %PDF- header
+// itself).
+func detectMediaType(document []byte) string {
+	switch {
+	case bytes.HasPrefix(document, pngMagic):
+		return pngMediaType
+	case bytes.HasPrefix(document, jpegMagic):
+		return jpegMediaType
+	}
+	return pdfMediaType
+}
+
+// pngDimensions reads width and height from a PNG's IHDR chunk; ok is false
+// when it has none there. The API reads the same 24 bytes; a JPEG's size is
+// left to the API.
+func pngDimensions(document []byte) (width, height uint32, ok bool) {
+	if len(document) < 24 || !bytes.HasPrefix(document, pngMagic) || string(document[12:16]) != "IHDR" {
+		return 0, 0, false
+	}
+	be := func(b []byte) uint32 { return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3]) }
+	return be(document[16:20]), be(document[20:24]), true
+}
+
+// checkImage refuses an image the API would refuse for its size (413
+// document_too_large) before it is uploaded. A PDF is not checked here.
+func checkImage(document []byte, mediaType string) error {
+	mt := strings.ToLower(strings.TrimSpace(mediaType))
+	if mt != pngMediaType && mt != jpegMediaType {
+		return nil
+	}
+	if len(document) > imageMaxBytes {
+		return fmt.Errorf("structx: image is larger than 7 MB; the API accepts PNG and JPEG images up to 7 MB (5 MB on the free plan): %w",
+			ErrStructX)
+	}
+	if mt == pngMediaType {
+		if w, h, ok := pngDimensions(document); ok && max(w, h) > imageMaxEdgePx {
+			return fmt.Errorf("structx: image is %d x %d px; the API accepts at most %d px per side (about 2,500 px on the long edge is plenty): %w",
+				w, h, imageMaxEdgePx, ErrStructX)
+		}
+	}
+	return nil
+}
+
 // ExtractFileRequest is the input to ExtractFile (POST /v1/extract/document).
 // Provide EXACTLY ONE of Schema or TemplateSlug.
 type ExtractFileRequest struct {
@@ -257,14 +323,19 @@ type ExtractFileRequest struct {
 	MaxCredits int
 	// Options is forwarded as-is (e.g. confidence_threshold).
 	Options map[string]any
-	// MediaType defaults to "application/pdf", the only type accepted today.
+	// MediaType defaults to the type read from the document's first bytes:
+	// "image/png" or "image/jpeg" for those signatures, otherwise
+	// "application/pdf". Set it to override; it is sent as given.
 	MediaType string
 	// Timeout defaults to 180 s.
 	Timeout time.Duration
 }
 
-// ExtractFile extracts structured data from a PDF. document is the file's
-// bytes. The result has ConfidenceSource "model": document confidence is
+// ExtractFile extracts structured data from a PDF, or a PNG / JPEG image.
+// document is the file's bytes. Images may be at most 7 MB (5 MB on the free
+// plan) and 8000 px per side. An image over 7 MB, or a PNG over 8000 px,
+// returns an error wrapping ErrStructX before it is uploaded; the API checks
+// the rest. The result has ConfidenceSource "model": document confidence is
 // reported per field by the model, not grounded in text.
 //
 // It is never retried automatically: the server may still finish (and charge)
@@ -279,7 +350,10 @@ func (c *Client) ExtractFile(ctx context.Context, document []byte, req ExtractFi
 	}
 	mediaType := req.MediaType
 	if mediaType == "" {
-		mediaType = "application/pdf"
+		mediaType = detectMediaType(document)
+	}
+	if err := checkImage(document, mediaType); err != nil {
+		return nil, err
 	}
 	body := map[string]any{
 		"document": map[string]any{

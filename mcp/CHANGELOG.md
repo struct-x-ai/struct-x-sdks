@@ -5,6 +5,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`structx_extract_document` accepts PNG and JPEG images** as well as PDFs, from `file_path` or `document_base64`. The type is read from the file's first bytes (a `%PDF-`, PNG or JPEG signature; the name is not used) and passed to `extract_file()` as `media_type`, so the installed `structx-sdk` 0.6.0 sends images correctly too and the dependency is unchanged. Anything else is still refused before any request ("only PDF, PNG and JPEG files are supported"), so an agent still can't be steered into uploading a key or config file.
+- Images over the API's limits are refused before upload: more than 7 MiB, or a PNG wider or taller than 8000 px (read from its IHDR header). The API checks a JPEG's size and the free plan's 5 MiB limit.
+
+### Changed
+
+- The tool description and the `file_path` / `document_base64` descriptions name PDF, PNG and JPEG and give the image limits. The description no longer says document extraction is "not enabled on every account yet"; it says a 404 means it is not available to this API key. The input properties, their types and the tool name are unchanged. Two `file_path` error messages say "file" instead of "PDF".
+
+### Compatibility
+
+- A PDF is read, checked and sent exactly as before (`%PDF-` at the start, `media_type: "application/pdf"`).
+
 ## [0.5.0] — 2026-11-28
 
 API-key release: `structx_usage` and the personal-schema tools work with an API key, `structx_augment_schema` refines schemas (breaking: new required `content`), `structx_list_templates` returns one page, and `publishable_consent` is no longer offered to agents. Requires `structx-sdk` 0.6.0.

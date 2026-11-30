@@ -4,6 +4,15 @@ All notable changes to `@struct-x/sdk` will be documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`extractFile()` accepts PNG and JPEG images**, the way `POST /v1/extract/document` does now. When `mediaType` is not set, the type is read from the bytes: `image/png` or `image/jpeg` for those signatures, otherwise `application/pdf`. An explicit `mediaType` is sent as given.
+- An image over the API's limits rejects with `StructXError` before it is uploaded: more than 7 MiB (the API's per-image cap; the free plan's 5 MiB document limit applies too and is left to the API), or a PNG wider or taller than 8000 px (read from its IHDR header). The API checks a JPEG's size, as it does today.
+
+### Compatibility
+
+- A PDF is sent exactly as before: same body, same `media_type: "application/pdf"`. So is any document that does not start with a PNG or JPEG signature, and the API decides as before. Images need the API's image support; without it the API answers 415 `unsupported_media_type`.
+
 ## [0.6.0] — 2026-11-28
 
 API-key release: `usage()` and the personal-schema methods work with an API key, `augmentSchema()` refines schemas (breaking: new required `content`), and `browseTemplates()` pages the template catalog.

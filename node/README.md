@@ -102,6 +102,33 @@ await client.extract('Stripe webhook payload: ...', {
 
 Tier ladder: `required` (default, cheapest) → `recommended` → `optional` → `extended`. See the [tier docs](https://docs.struct-x.ai/tiers).
 
+### `extractFile(document, options?)`
+
+Extract from a PDF, PNG or JPEG (`POST /v1/extract/document`). `document` is
+the file's bytes (`Uint8Array`, `Buffer` or `ArrayBuffer`). The model reads the
+file itself (text, tables, scans and photos of documents), and the result has
+`confidence_source: "model"`: each field's confidence is reported by the model.
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const result = await client.extractFile(await readFile('receipt.jpg'), {
+  schema: { type: 'object', properties: { merchant: { type: 'string' }, total: { type: 'number' } } },
+  model: 'fast',       // 'auto' (default), 'fast', 'balanced', 'quality' (paid plans)
+  maxCredits: 50,      // refused up front if the estimate is higher
+});
+```
+
+- The media type is read from the bytes: `image/png` or `image/jpeg` for those
+  signatures, otherwise `application/pdf`. Set `mediaType` to override.
+- Limits: PDFs 5-20 MB by plan, up to 100 pages. Images up to 7 MB (5 MB on the
+  free plan) and 8000 px per side; a larger image, or a PNG over 8000 px,
+  rejects with `StructXError` before it is uploaded. The API checks a JPEG's
+  size.
+- Never retried automatically: the server may still finish, and charge for, a
+  document after the client gives up. Use `templateSlug` instead of `schema`
+  for a catalog template.
+
 ### `inferSchema(content, options?)`
 
 LLM-drafts a JSON Schema from raw content + returns matching template recommendations.

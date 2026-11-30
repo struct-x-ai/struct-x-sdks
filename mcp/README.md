@@ -78,7 +78,7 @@ Same pattern — `command: "structx-mcp"`, `env: { STRUCTX_API_KEY: ... }`. The 
 | **`structx_extract`** | Extract structured JSON from raw content (HTML / markdown / text / JSON / emails) using a JSON Schema you provide OR a pre-built template slug. Returns per-field confidence scores. |
 | **`structx_extract_batch`** | Extract from up to 100 content items in one call — each with its own schema/template + tier, shared options. Per-item billing is metered server-side; surfaces `total_credits_used`. |
 | **`structx_extract_from_url`** | Fetch a URL and extract in one call. Sandboxed (HTTPS only, public DNS only, 10MB cap, no redirects). Replaces the two-call `fetch_url → extract` pattern. |
-| **`structx_extract_document`** | Extract from a PDF (text, tables or scanned pages): pass a local `file_path` or `document_base64`, plus a schema or template. Per-field confidence is reported by the model. PDF only (5-20 MB by plan); not enabled on every account yet. Uses `structx-sdk` 0.6.0+, which installs with this package. |
+| **`structx_extract_document`** | Extract from a PDF or a PNG / JPEG image (text, tables, scanned pages, photos of documents): pass a local `file_path` or `document_base64`, plus a schema or template. Per-field confidence is reported by the model. The type is read from the file's first bytes; anything other than a PDF, PNG or JPEG is refused before upload. PDFs 5-20 MB by plan; images up to 7 MB (5 MB on the free plan) and 8000 px per side. Uses `structx-sdk` 0.6.0+, which installs with this package. |
 | **`structx_infer_schema`** | Don't have a schema yet? Paste raw content, get a draft schema back with per-field rationales. Plus matching templates from the public catalog. |
 
 ### Catalog & templates
@@ -147,6 +147,8 @@ Both are first-party; they share the same backend, same credit pool, same API ke
 - 10MB response cap
 
 This matches the defenses on the struct-x backend's webhook outbound-URL validator. See [`src/structx_mcp/_url_safety.py`](src/structx_mcp/_url_safety.py) for the implementation.
+
+`structx_extract_document` uploads only what it can identify as a document: a file whose first bytes are a PDF (`%PDF-`), PNG or JPEG signature. Anything else (a key, a config file) is refused before any request, as are images over the API's limits. `file_path` refuses network paths (UNC, device and `file:` forms, mapped network drives on Windows) and symlinks before any filesystem call. An image is still a file from the user's machine: the agent can upload any PDF, PNG or JPEG the server process can read.
 
 ## Development
 

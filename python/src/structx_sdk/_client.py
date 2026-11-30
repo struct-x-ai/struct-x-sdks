@@ -75,6 +75,60 @@ def _is_write_path(path: str) -> bool:
 _DOCUMENT_MAX_BYTES = 32 * 1024 * 1024
 _DOCUMENT_TIMEOUT = 180.0  # the server allows 120 s per document, plus upload
 
+# The media types the document route accepts: a PDF, or a PNG / JPEG image
+# where the API has images enabled. The API checks the declared type against
+# the file's first bytes (the signatures below), so the SDK reads the type
+# from the bytes too. Anything that is not a PNG or JPEG is sent as a PDF, as
+# before images, and the API decides.
+_PDF_MEDIA_TYPE = "application/pdf"
+_PNG_MEDIA_TYPE = "image/png"
+_JPEG_MEDIA_TYPE = "image/jpeg"
+_PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+_JPEG_MAGIC = b"\xff\xd8\xff"
+# The API's per-image limits: 7 MiB of image bytes (so the base64 stays under
+# the model vendor's per-image cap) and 8000 px on the longest side. A plan
+# whose document limit is lower (free: 5 MiB) gets that lower limit; the API
+# enforces it.
+_IMAGE_MAX_BYTES = 7 * 1024 * 1024
+_IMAGE_MAX_EDGE_PX = 8000
+
+
+def _detect_media_type(data: bytes) -> str:
+    """`image/png` or `image/jpeg` when the bytes start with that signature,
+    else `application/pdf` (the API checks a PDF's `%PDF-` header itself)."""
+    if data[:8] == _PNG_MAGIC:
+        return _PNG_MEDIA_TYPE
+    if data[:3] == _JPEG_MAGIC:
+        return _JPEG_MEDIA_TYPE
+    return _PDF_MEDIA_TYPE
+
+
+def _png_dimensions(data: bytes) -> tuple[int, int] | None:
+    """(width, height) from a PNG's IHDR chunk, or None if it has none there.
+    The API reads the same 24 bytes; a JPEG's size is left to the API."""
+    if len(data) < 24 or data[:8] != _PNG_MAGIC or data[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def _check_image(data: bytes, media_type: str) -> None:
+    """Refuse an image the API would refuse for its size (413
+    `document_too_large`) before uploading it. A PDF is not checked here."""
+    mt = media_type.strip().lower() if isinstance(media_type, str) else ""
+    if mt not in (_PNG_MEDIA_TYPE, _JPEG_MEDIA_TYPE):
+        return
+    if len(data) > _IMAGE_MAX_BYTES:
+        raise StructXError(
+            "image is larger than 7 MB; the API accepts PNG and JPEG images "
+            "up to 7 MB (5 MB on the free plan)"
+        )
+    dims = _png_dimensions(data) if mt == _PNG_MEDIA_TYPE else None
+    if dims is not None and max(dims) > _IMAGE_MAX_EDGE_PX:
+        raise StructXError(
+            f"image is {dims[0]} x {dims[1]} px; the API accepts at most "
+            f"{_IMAGE_MAX_EDGE_PX} px per side (about 2,500 px on the long edge is plenty)"
+        )
+
 
 def _extract_options(options: dict[str, Any] | None) -> dict[str, Any] | None:
     """The `options` object sent to `/v1/extract` and `/v1/extract/batch`.
@@ -305,7 +359,7 @@ class _BaseClient:
     def _document_body(
         data: bytes,
         *,
-        media_type: str,
+        media_type: str | None,
         schema: dict[str, Any] | None,
         template_slug: str | None,
         model: str | None,
@@ -314,6 +368,9 @@ class _BaseClient:
         max_credits: int | None,
         options: dict[str, Any] | None,
     ) -> dict[str, Any]:
+        if media_type is None:
+            media_type = _detect_media_type(data)
+        _check_image(data, media_type)
         body: dict[str, Any] = {
             "document": {
                 "type": "base64",
@@ -549,15 +606,23 @@ class StructX(_BaseClient):
         fields: list[str] | None = None,
         max_credits: int | None = None,
         options: dict[str, Any] | None = None,
-        media_type: str = "application/pdf",
+        media_type: str | None = None,
         timeout: float = _DOCUMENT_TIMEOUT,
     ) -> Extraction:
-        """Extract structured data from a PDF (`POST /v1/extract/document`).
+        """Extract structured data from a PDF, or a PNG / JPEG image
+        (`POST /v1/extract/document`).
 
         `file` is a path, `bytes`, or a binary file object. Pass EXACTLY ONE of
         `schema` or `template_slug`. `model` is `"auto"` (default), `"fast"`,
         `"balanced"` or `"quality"` (paid plans). `max_credits` caps what this
         document may cost; a higher estimate is refused before any work.
+
+        `media_type` defaults to the type read from the file's first bytes:
+        `"image/png"` or `"image/jpeg"` for those signatures, otherwise
+        `"application/pdf"` (the file name is not used). Pass it to override.
+        Images may be at most 7 MB (5 MB on the free plan) and 8000 px per
+        side. An image over 7 MB, or a PNG over 8000 px, raises `StructXError`
+        before it is uploaded; the API checks the rest.
 
         Not retried automatically: the server may still finish (and charge) a
         document after the client gives up, so a silent retry could charge twice.
@@ -1136,15 +1201,23 @@ class AsyncStructX(_BaseClient):
         fields: list[str] | None = None,
         max_credits: int | None = None,
         options: dict[str, Any] | None = None,
-        media_type: str = "application/pdf",
+        media_type: str | None = None,
         timeout: float = _DOCUMENT_TIMEOUT,
     ) -> Extraction:
-        """Extract structured data from a PDF (`POST /v1/extract/document`).
+        """Extract structured data from a PDF, or a PNG / JPEG image
+        (`POST /v1/extract/document`).
 
         `file` is a path, `bytes`, or a binary file object. Pass EXACTLY ONE of
         `schema` or `template_slug`. `model` is `"auto"` (default), `"fast"`,
         `"balanced"` or `"quality"` (paid plans). `max_credits` caps what this
         document may cost; a higher estimate is refused before any work.
+
+        `media_type` defaults to the type read from the file's first bytes:
+        `"image/png"` or `"image/jpeg"` for those signatures, otherwise
+        `"application/pdf"` (the file name is not used). Pass it to override.
+        Images may be at most 7 MB (5 MB on the free plan) and 8000 px per
+        side. An image over 7 MB, or a PNG over 8000 px, raises `StructXError`
+        before it is uploaded; the API checks the rest.
 
         Not retried automatically: the server may still finish (and charge) a
         document after the client gives up, so a silent retry could charge twice.

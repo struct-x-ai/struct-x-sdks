@@ -1,6 +1,6 @@
 # Struct-X SDKs
 
-Official client libraries and the MCP server for the [Struct-X](https://struct-x.ai) structured-extraction API: send HTML, text or a PDF plus a JSON Schema, get back validated JSON with per-field confidence.
+Official client libraries and the MCP server for the [Struct-X](https://struct-x.ai) structured-extraction API: send HTML, text, a PDF or an image plus a JSON Schema, get back validated JSON with per-field confidence.
 
 | Package | Install | Source |
 |---|---|---|

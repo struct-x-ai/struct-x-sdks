@@ -5,6 +5,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`extract_file()` accepts PNG and JPEG images** (sync and async), the way `POST /v1/extract/document` does now. `media_type` defaults to `None`, which means the type is read from the file's first bytes: `image/png` or `image/jpeg` for those signatures, otherwise `application/pdf`. The file name is not used. Pass `media_type` to override; it is sent as given.
+- An image over the API's limits raises `StructXError` before it is uploaded: more than 7 MiB (the API's per-image cap; the free plan's 5 MiB document limit applies too and is left to the API), or a PNG wider or taller than 8000 px (read from its IHDR header). The API checks a JPEG's size, as it does today.
+
+### Compatibility
+
+- A PDF is sent exactly as before: same body, same `media_type: "application/pdf"`. So is any file that does not start with a PNG or JPEG signature, and the API decides as before. An explicit `media_type` is unchanged. Images need the API's image support; without it the API answers 415 `unsupported_media_type`.
+
 ## [0.6.0] — 2026-11-28
 
 API-key release: `usage()` and the personal-schema methods work with an API key, `augment_schema()` refines schemas (breaking: new required `content`), and `browse_templates()` pages the template catalog.

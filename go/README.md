@@ -80,6 +80,35 @@ res, err := client.Extract(ctx, structx.ExtractRequest{
 
 Pin a specific version with `family_slug@version`, e.g. `"logs.stripe.event@1.0.0"`.
 
+## Documents: PDFs and images
+
+`ExtractFile` sends a PDF, PNG or JPEG to `POST /v1/extract/document`. The model
+reads the file itself (text, tables, scans and photos of documents), and the
+result has `ConfidenceSource` `"model"`: each field's confidence is reported by
+the model.
+
+```go
+data, err := os.ReadFile("receipt.jpg")
+if err != nil {
+	log.Fatal(err)
+}
+out, err := client.ExtractFile(ctx, data, structx.ExtractFileRequest{
+	Schema:     json.RawMessage(`{"type":"object","properties":{"merchant":{"type":"string"},"total":{"type":"number"}}}`),
+	Model:      "fast", // "auto" (default), "fast", "balanced", "quality" (paid plans)
+	MaxCredits: 50,     // refused up front if the estimate is higher
+})
+```
+
+- The media type is read from the bytes: `image/png` or `image/jpeg` for those
+  signatures, otherwise `application/pdf`. Set `MediaType` to override.
+- Limits: PDFs 5-20 MB by plan, up to 100 pages. Images up to 7 MB (5 MB on the
+  free plan) and 8000 px per side; a larger image, or a PNG over 8000 px,
+  returns an error wrapping `ErrStructX` before it is uploaded. The API checks
+  a JPEG's size.
+- Never retried automatically: the server may still finish, and charge for, a
+  document after the client gives up. Set `TemplateSlug` instead of `Schema`
+  for a catalog template.
+
 ## Authentication
 
 Every method authenticates with your API key (`X-API-Key`), set with `NewClient("sx_...")` or `STRUCTX_API_KEY`. That includes `Usage` and the personal-schema methods (`ListMySchemas`, `GetMySchema`, `SaveMySchema`, `UpdateMySchema`, `DeleteMySchema`).
@@ -122,6 +151,7 @@ client, err := structx.NewClient("sx_...",
 |---|---|
 | `Extract` | `POST /v1/extract` |
 | `BatchExtract` | `POST /v1/extract/batch` |
+| `ExtractFile` | `POST /v1/extract/document` (a PDF, PNG or JPEG) |
 | `InferSchema` | `POST /v1/schemas/infer` |
 | `BrowseTemplates` (preferred) | `GET /v1/templates` (one page, 25 by default) |
 | `ListTemplates` | `GET /v1/schemas` (the whole gallery, several MB) |

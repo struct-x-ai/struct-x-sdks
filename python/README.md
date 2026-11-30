@@ -53,6 +53,34 @@ Pin to a specific template version with `family_slug@version`:
 template_slug="logs.stripe.event@1.0.0"
 ```
 
+## Documents: PDFs and images
+
+`extract_file()` sends a PDF, PNG or JPEG to `POST /v1/extract/document`. The
+model reads the file itself (text, tables, scans and photos of documents), and
+the result has the same shape as `extract()`. Its `confidence_source` is
+`"model"`: each field's confidence is reported by the model.
+
+```python
+result = client.extract_file(
+    "receipt.jpg",                 # a path, bytes, or a binary file object
+    schema={"type": "object", "properties": {"merchant": {"type": "string"},
+                                             "total": {"type": "number"}}},
+    model="fast",                  # "auto" (default), "fast", "balanced", "quality" (paid plans)
+    max_credits=50,                # refused up front if the estimate is higher
+)
+print(result.data, result.credits_used)
+```
+
+- The media type is read from the file's first bytes: `image/png` or
+  `image/jpeg` for those signatures, otherwise `application/pdf`. The file name
+  is not used. Pass `media_type=` to override.
+- Limits: PDFs 5-20 MB by plan, up to 100 pages. Images up to 7 MB (5 MB on
+  the free plan) and 8000 px per side; a larger image, or a PNG over 8000 px,
+  raises `StructXError` before it is uploaded. The API checks a JPEG's size.
+- Not retried automatically: the server may still finish, and charge for, a
+  document after the client gives up. Pass `template_slug=` instead of
+  `schema=` to use a catalog template.
+
 ## Don't have a schema yet? Let the API infer one
 
 ```python

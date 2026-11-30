@@ -879,28 +879,36 @@ TEMPLATE_VERSIONS_TOOL = Tool(
 EXTRACT_DOCUMENT_TOOL = Tool(
     name="structx_extract_document",
     description=(
-        "Extract structured JSON from a PDF — text PDFs, tables and scanned pages "
-        "alike (the document is read natively, no OCR step). Give EITHER `file_path` "
-        "(a PDF on the machine running this MCP server) OR `document_base64`, plus "
-        "EITHER an inline `schema` OR a `template_slug`. Returns the same shape as "
-        "`structx_extract`, with per-field confidence reported by the model "
-        "(`confidence_source: \"model\"`). Only PDF files are accepted (anything "
-        "without a %PDF- header is refused). Limits by plan: 5-20 MB, up to 100 "
-        "pages. Credits are reserved up front from the exact document size and "
-        "settle to actual usage; failed calls are refunded. Set `max_credits` to "
-        "cap the cost. Not enabled on every account: a 404 means document "
-        "extraction is not available to this API key yet."
+        "Extract structured JSON from a PDF or a PNG / JPEG image — text PDFs, "
+        "tables, scanned pages and photos of documents alike (the file is read "
+        "natively, no OCR step). Give EITHER `file_path` (a file on the machine "
+        "running this MCP server) OR `document_base64`, plus EITHER an inline "
+        "`schema` OR a `template_slug`. Returns the same shape as `structx_extract`, "
+        "with per-field confidence reported by the model (`confidence_source: "
+        "\"model\"`). Only PDF, PNG and JPEG files are accepted (the type is read "
+        "from the file's first bytes; anything else is refused). Limits by plan: "
+        "PDFs 5-20 MB, up to 100 pages; images up to 7 MB (5 MB on the free plan) "
+        "and 8000 px per side. Credits are reserved up front from the exact "
+        "document size and settle to actual usage; failed calls are refunded. Set "
+        "`max_credits` to cap the cost. A 404 means document extraction is not "
+        "available to this API key."
     ),
     inputSchema={
         "type": "object",
         "properties": {
             "file_path": {
                 "type": "string",
-                "description": "Path to a local PDF (~ is expanded). Use this OR document_base64.",
+                "description": (
+                    "Path to a local PDF, PNG or JPEG file (~ is expanded). "
+                    "Use this OR document_base64."
+                ),
             },
             "document_base64": {
                 "type": "string",
-                "description": "The PDF's bytes, base64-encoded. Use this OR file_path.",
+                "description": (
+                    "The file's bytes (PDF, PNG or JPEG), base64-encoded. "
+                    "Use this OR file_path."
+                ),
             },
             "schema": {
                 "type": "object",
