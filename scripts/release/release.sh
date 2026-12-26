@@ -140,5 +140,5 @@ for t in "${TARGETS[@]}"; do hr; info "── publish: $t ──"; publish_one "
 hr
 ok "release.sh done ($( [ "$DRY_RUN" = 1 ] && echo 'DRY RUN — nothing published' || echo 'published' ))."
 if printf '%s\n' "${TARGETS[@]}" | grep -qx mcp; then
-  info "MCP registry submission is manual — see: ${HERE}/publish_mcp.sh --registries"
+  info "The MCP publish workflow also lists the release in the official MCP registry — check: ${HERE}/publish_mcp.sh --registries"
 fi

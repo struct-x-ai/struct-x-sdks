@@ -36,6 +36,7 @@ GO_TAG_PREFIX="go"            # module lives at go → tags are go/vX.Y.Z
 MCP_PYPROJECT="${REPO_ROOT}/mcp/pyproject.toml"
 MCP_VERSION_FILE="${REPO_ROOT}/mcp/src/structx_mcp/_version.py"
 MCP_CHANGELOG="${REPO_ROOT}/mcp/CHANGELOG.md"
+MCP_SERVER_JSON="${REPO_ROOT}/mcp/server.json"   # official MCP registry manifest
 
 # CI tag prefixes (must match the publish-workflow triggers exactly).
 PY_TAG_PREFIX="sdk-python-v"
@@ -143,7 +144,9 @@ set_mcp_version() {
   set_versioned_file "$MCP_VERSION_FILE" "s/(__version__ = \")[^\"]*(\")/\1${v}\2/" "$(current_mcp_version)" "$v" "mcp _version.py"
   # pyproject static version line (anchored at column 0)
   sub_in_file "$MCP_PYPROJECT" "s/^(version = \")[^\"]*(\")/\1${v}\2/"
-  ok "mcp     → $v  ($MCP_PYPROJECT + _version.py)"
+  # server.json: the server version and the PyPI package version
+  sub_in_file "$MCP_SERVER_JSON" "s/(\"version\"[[:space:]]*:[[:space:]]*\")[^\"]*(\")/\1${v}\2/"
+  ok "mcp     → $v  ($MCP_PYPROJECT + _version.py + server.json)"
 }
 set_node_version() {
   local v="$1"

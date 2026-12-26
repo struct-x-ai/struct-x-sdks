@@ -14,7 +14,7 @@
 #   py    python/src/structx_sdk/_version.py         (hatch dynamic-version reads this)
 #   node  node/package.json + node/src/version.ts (must match — test asserts User-Agent)
 #   go    go/version.go                               (const Version; git tag carries the real version)
-#   mcp   mcp/pyproject.toml + .../_version.py (static; must match)
+#   mcp   mcp/pyproject.toml + .../_version.py + mcp/server.json (static; must match)
 #
 # NOTE: the four artifacts are on INDEPENDENT version lines
 # (py/node 0.5.x · go 0.2.x · mcp 0.4.x). Prefer a bump LEVEL with `all`

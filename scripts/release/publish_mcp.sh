@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # publish_mcp.sh — release the MCP server package (structx-mcp) to PyPI, and
-# print the community-registry submission checklist.
+# print how to check its MCP registry listing.
 #
 # ⚠️ ORDER: structx-mcp depends on structx-sdk>=0.5.0. Publish the SDK FIRST
 #    (publish_python.sh) so pip can resolve the dep from a fresh env.
@@ -18,7 +18,7 @@
 #   --test          upload to TestPyPI (needs TESTPYPI_TOKEN)
 #   --dry-run       build + print the upload command; never uploads/pushes
 #   --push | --yes  actually create+push the tag / actually upload (else safe)
-#   --registries    just print the MCP-registry submission checklist
+#   --registries    just print the MCP registry notes
 #
 # Env: PYPI_TOKEN (manual path) · TESTPYPI_TOKEN (--test)
 set -euo pipefail
@@ -42,29 +42,14 @@ PYVER_FILE="$(grep -E '__version__' "$MCP_VERSION_FILE" | _extract_quoted)"
 
 print_registry_checklist() {
   hr
-  info "MCP community-registry submission — manual, owner-only steps."
+  info "MCP registry listing"
   cat >&2 <<EOF
-   PRECONDITION: structx-mcp ${MCP_VERSION} must be LIVE on PyPI first
-     curl -s https://pypi.org/pypi/structx-mcp/json | jq -r .info.version
-
-   Already scaffolded IN-REPO (nothing more to author):
-     • mcp/server.json     — official-registry manifest (io.github.struct-x-ai/structx-mcp, pypi pkg, env vars)
-     • mcp/smithery.yaml   — Smithery stdio configSchema + commandFunction
-     • mcp/README.md        — carries the <!-- mcp-name: ... --> ownership marker (ships in the wheel)
-     • mcp/RELEASE.md       — ready-to-paste mcp.so field block
-
-   A maintainer MUST DO by hand (a repo-scoped agent cannot — each needs a web click
-   or the org owner's GitHub identity):
-     1. Smithery (highest reach): sign in at https://smithery.ai with GitHub →
-        Add server → point at struct-x-ai/struct-x-sdks + mcp/smithery.yaml
-     2. Official registry (feeds PulseMCP + aggregators automatically):
-          brew install mcp-publisher
-          mcp-publisher login github          # org owner identity
-          cd mcp && mcp-publisher publish   # uses server.json
-          curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.struct-x-ai/structx-mcp"
-     3. mcp.so: paste the field block from RELEASE.md at https://mcp.so/submit
-
-   Full detail: RELEASE.md  and  mcp/RELEASE.md
+   Official registry (feeds PulseMCP and other aggregators): the CI publish path
+   lists the release automatically from mcp/server.json. Check it with:
+     curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.struct-x-ai/structx-mcp"
+   If that job failed, or you used the manual upload, run it from main:
+     gh workflow run structx-mcp-publish.yml --ref main -f publish_registry=true
+   Optional: mcp.so is a paid listing. Details: mcp/RELEASE.md
 EOF
 }
 

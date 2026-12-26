@@ -1,6 +1,6 @@
 # Release runbook — structx-mcp + structx-sdk
 
-This file is the **MCP-registry-submission** reference for the `structx-mcp` package (the ready-to-paste `server.json` / `smithery.yaml` / mcp.so field block are in "Register on the MCP server registries" below). For the release *pipeline* — publishing all three monorepo packages to PyPI/npm — **`docs/ops/release-checklist.md` is canonical.**
+This file is the **MCP registry** reference for the `structx-mcp` package (see "MCP server registries" below). For the release *pipeline* — publishing all three monorepo packages to PyPI/npm — **`docs/ops/release-checklist.md` is canonical.**
 
 > ⚠️ **Publishing is CI-driven, not manual.** PyPI upload happens via GitHub Actions + PyPI Trusted Publishing (OIDC) on a version tag — there is no `twine upload` to run on your laptop. Do NOT run the manual-upload commands from earlier drafts of this doc; they bypass OIDC and can fail on credentials. See "Publish to PyPI (CI)" below.
 
@@ -15,7 +15,8 @@ Publishing is done by GitHub Actions on a version-tag push, via PyPI Trusted Pub
 ```bash
 # 1. Bump versions (two files each must match):
 #    python/src/structx_sdk/_version.py
-#    mcp/src/structx_mcp/_version.py + mcp/pyproject.toml
+#    mcp/src/structx_mcp/_version.py + mcp/pyproject.toml + mcp/server.json
+#    (scripts/release/bump_version.sh sets all of them)
 #    (+ the CHANGELOG in each package)
 
 # 2. SDK first — push the tag; CI builds + tests + publishes:
@@ -28,8 +29,7 @@ git tag structx-mcp-v0.4.0 -m "structx-mcp 0.4.0 — 26 tools, adds structx_extr
 git push origin structx-mcp-v0.4.0
 curl -s https://pypi.org/pypi/structx-mcp/0.4.0/json | jq '.info.version'   # confirm live
 
-# 4. Only after PyPI shows the new version live, set both "version" fields in
-#    mcp/server.json to it (the official MCP registry reads that file) and merge.
+# 4. The same workflow then lists the release in the official MCP registry.
 #    The Claude plugin needs no change: it uses the hosted server, not this package.
 ```
 
@@ -43,49 +43,27 @@ python -m venv /tmp/mcp-smoke
 /tmp/mcp-smoke/bin/python -c "from structx_mcp._tools import ALL_TOOLS; assert len(ALL_TOOLS) == 26, len(ALL_TOOLS); print(f'OK — {len(ALL_TOOLS)} tools')"
 ```
 
-## Register on the MCP server registries
+## MCP server registries
 
-MCP registries are curated lists of MCP servers that agent hosts (Claude Desktop, Cursor, Windsurf, etc.) and developers browse to discover what's installable.
+### Official MCP registry (automatic)
 
-> **NOT a target:** `github.com/modelcontextprotocol/servers` — that's Anthropic's *reference servers* repo, curated internally; it isn't accepting third-party submissions.
+The `registry` job in `structx-mcp-publish.yml` publishes `mcp/server.json` to https://registry.modelcontextprotocol.io after each PyPI release. PulseMCP and other aggregators read from there. The job signs in with GitHub OIDC, so no token is stored. The build fails before the PyPI upload if `server.json` and `pyproject.toml` name different versions.
 
-> ⚠️ **PRECONDITION — verify before submitting anything.** Every registry below points
-> the consumer at the PyPI package. The "Publish to PyPI (CI)" step above MUST be complete
-> and `pip index versions structx-mcp` must show the version you intend to advertise (e.g.
-> `0.4.0`) BEFORE you submit to any registry — otherwise every listing builds/installs a
-> stale, smaller tool surface. (Historically the live index lagged at `0.1.0`; confirm the
-> current version directly with `curl -s https://pypi.org/pypi/structx-mcp/json | jq '.info.version'`.)
-> The official-registry ownership marker is now committed in the package README, so it
-> ships in the wheel automatically once that version is published (see PulseMCP below).
+```bash
+# Check the listing
+curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.struct-x-ai/structx-mcp"
 
-> ℹ️ **The submission flows have all changed** since this runbook was first drafted:
-> Smithery is no longer a registry-repo PR (it's GitHub-connect / CLI / web), mcp.so is a
-> web form (not a `chatmcp/mcpso` PR), and PulseMCP now ingests automatically from the
-> **official MCP registry** (`registry.modelcontextprotocol.io`) rather than its own form.
-> Each section below has a ready-to-use artifact.
+# List the version on main without a new release (it must already be on PyPI)
+gh workflow run structx-mcp-publish.yml --ref main -f publish_registry=true
+```
 
-> 🔒 **Repo-scope note for automation:** none of these submissions can be completed by an
-> agent scoped to `struct-x-ai/struct-x-sdks` alone — they all require either an external web
-> click (Smithery, mcp.so) or pushing to the official registry via the `mcp-publisher`
-> CLI with the maintainer's GitHub identity (PulseMCP). The artifacts here are
-> copy-paste-ready so the manual step is a few minutes.
+- The registry checks that we own the PyPI package by looking for `<!-- mcp-name: io.github.struct-x-ai/structx-mcp -->` in the published README. It is at the top of `mcp/README.md`; keep it there.
+- `mcp-publisher login github` (the interactive sign-in) can't publish under an organization name: it returns 403 because it can't read organization roles. Use the workflow.
+- A version can be listed only once.
 
-### Smithery.ai (primary — highest distribution)
+### mcp.so (optional, paid)
 
-**Current flow: GitHub-connect deploy from this repo's `smithery.yaml`, OR CLI/web — NOT a PR to `smithery-ai/registry`.** That repo is now issues-only ("This repository is used to track issues and feature requests for Smithery Registry"); it does not accept server-listing PRs. Do not fork it.
-
-Two supported paths:
-
-1. **GitHub-connect (recommended for a stdio/PyPI server):** sign in at https://smithery.ai with GitHub, **Add server / Deploy**, pick `struct-x-ai/struct-x-sdks`, and point it at `mcp/smithery.yaml`. Smithery reads the `smithery.yaml` already in this repo (`startCommand.type: stdio` + `configSchema` + `commandFunction`) and builds the listing + config form from it. This is the manual click the maintainer must do.
-2. **CLI (for the URL/MCPB path):** `npm i -g @smithery/cli` then `smithery mcp publish ...`. Only relevant if we ever host a remote HTTP endpoint; for the PyPI stdio package, path 1 is correct.
-
-The repo's `mcp/smithery.yaml` is the ready-to-use artifact — verify it still validates against https://smithery.ai/docs/build/project-config before deploying. Its shape (`startCommand: { type: stdio, configSchema, commandFunction }`) matches current published stdio examples.
-
-### mcp.so
-
-**Current flow: web form (self-registration) at https://mcp.so/submit — NOT a PR to `chatmcp/mcpso`.** The old PR path in the previous draft is stale.
-
-Paste these field values into the form:
+https://mcp.so/submit charged $69 (Standard) or $99 (Launch Boost), one time, when checked on 2026-12-26. It takes the repository URL and a name, and says it reads the description and install config from the README. If a form asks for more, use:
 
 ```
 Name:               Struct-X (structx-mcp)
@@ -116,53 +94,9 @@ Client config (Claude Desktop / Cursor / Windsurf):
 API key:            Get one at https://app.struct-x.ai/keys
 ```
 
-### PulseMCP
+### Smithery (closed)
 
-**Current flow: PulseMCP no longer runs its own intake form — it auto-ingests from the official MCP registry (`registry.modelcontextprotocol.io`) daily, processed weekly.** So the real action is to publish to the official registry; PulseMCP (and other downstream aggregators) pick it up automatically. Email `hello@pulsemcp.com` only for corrections or to expedite after a week.
-
-Publish to the official registry with the `mcp-publisher` CLI and the **`mcp/server.json`** artifact committed alongside this runbook:
-
-```bash
-# 1. Install the publisher (Homebrew or the prebuilt binary)
-brew install mcp-publisher        # or grab the release binary
-
-# 2. PRECONDITION (already satisfied in-repo) — the official registry verifies PyPI
-#    ownership by looking for an `mcp-name` marker in the PUBLISHED package README. It is
-#    committed at the top of mcp/README.md:
-#        <!-- mcp-name: io.github.struct-x-ai/structx-mcp -->
-#    so it ships in the wheel/sdist automatically. Just ensure the version carrying it is
-#    live on PyPI (re-publish if the marker was added after the last release).
-
-# 3. Authenticate. The server name uses the io.github.* namespace, so GitHub auth
-#    proves ownership of the struct-x-ai org:
-mcp-publisher login github
-
-# 4. Publish using the committed manifest (server.json is already filled in):
-cd mcp
-mcp-publisher publish
-
-# 5. Verify it's live (PulseMCP ingests within ~a day after this):
-curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.struct-x-ai/structx-mcp"
-```
-
-`mcp-publisher login github` is the manual step the maintainer must run (it needs the org owner's GitHub identity).
-
-### Ready-to-use artifacts in this directory
-
-| Artifact | Registry it serves | Status |
-|---|---|---|
-| `smithery.yaml` | Smithery (GitHub-connect deploy) | Ready — verify against current docs |
-| field block above | mcp.so (web form) | Ready — copy-paste |
-| `server.json` | Official registry → PulseMCP (+ other aggregators) | Ready — needs `mcp-publisher login github` (README marker already committed) |
-
-### Recommended order
-
-1. **Publish to PyPI first** (see "Publish to PyPI (CI)" above) — every registry depends on it.
-2. **Smithery** — highest discovery surface; GitHub-connect deploy from `smithery.yaml`.
-3. **Official registry** (`mcp-publisher publish` with `server.json`) — this is what feeds **PulseMCP** and other aggregators automatically.
-4. **mcp.so** — paste the field block into https://mcp.so/submit.
-
-Anthropic's Claude directory is separate from these registries; see "Claude plugin (Claude Code)" below.
+Smithery shut down its accounts, CLI and publishing on 2026-10-31 and is now a curated directory. There is nothing to submit.
 
 ## Claude plugin (Claude Code)
 
