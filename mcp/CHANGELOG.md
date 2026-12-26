@@ -14,6 +14,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - The tool description and the `file_path` / `document_base64` descriptions name PDF, PNG and JPEG and give the image limits. The description no longer says document extraction is "not enabled on every account yet"; it says a 404 means it is not available to this API key. The input properties, their types and the tool name are unchanged. Two `file_path` error messages say "file" instead of "PDF".
 
+### Fixed
+
+- `structx_template_cost_estimate`: the description no longer says the tool estimates "credit cost" or that its values are "derived from the template's field catalog". It now says the field count is every value the tier extracts, nested ones included (one item per list), so it can be larger than the template's top-level field counts, and that `estimated_credits` is always 1 and is not a prediction: the real charge depends on the size of the content and of the result. The text matches the hosted `/mcp` endpoint's. The `tier` description, the input properties and the tool name are unchanged.
+
 ### Compatibility
 
 - A PDF is read, checked and sent exactly as before (`%PDF-` at the start, `media_type: "application/pdf"`).
