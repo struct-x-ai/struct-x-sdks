@@ -87,7 +87,7 @@ Same pattern — `command: "structx-mcp"`, `env: { STRUCTX_API_KEY: ... }`. The 
 |---|---|
 | **`structx_list_templates`** | Page through the public catalog (25 per page, at most 50), filtered by tag words (`q`) and `category`, so the agent can reuse a template for a common format (Stripe events, GitHub issues, product pages, news articles) instead of writing a schema. Items carry no schema; `structx_get_template` returns one. |
 | **`structx_get_template`** | Fetch one template's full JSON Schema + metadata by slug. |
-| **`structx_template_cost_estimate`** | Estimate field count, tokens, and credits for a template at a given tier — no model call. Returns a per-tier breakdown. |
+| **`structx_template_cost_estimate`** | Estimate field count (nested values included) and tokens for a template at a given tier — no model call. Returns a per-tier breakdown. |
 | **`structx_template_versions`** | List the version history of a template family by its bare slug. |
 | **`structx_list_categories`** | Browse the catalog's category → family → vendor hierarchy. |
 | **`structx_recommend_templates`** | Find existing templates (platform + community + your own) matching content or a draft schema. |

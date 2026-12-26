@@ -816,13 +816,16 @@ EXTRACT_BATCH_TOOL = Tool(
 TEMPLATE_COST_ESTIMATE_TOOL = Tool(
     name="structx_template_cost_estimate",
     description=(
-        "Estimate the field count, token usage, and credit cost of extracting with "
-        "a catalog template at a given tier — WITHOUT running the model (values are "
-        "derived from the template's field catalog + token heuristics). Every "
+        "Estimate the field count and token usage of extracting with a catalog "
+        "template at a given tier — WITHOUT running the model. The field count is "
+        "every value the tier extracts, nested ones included, with one item per "
+        "list, so it can be larger than the template's top-level field counts. "
+        "`estimated_credits` is always 1 and is not a prediction: the real charge "
+        "depends on the size of your content and of the result. Every "
         "response also includes a `per_tier` breakdown for all four tiers, so ONE "
         "call is enough to compare tiers before committing. "
-        "Use to decide which tier to extract at, or to preview cost. Slug comes "
-        "from structx_list_templates."
+        "Use to decide which tier to extract at, or to preview the size of a result. "
+        "Slug comes from structx_list_templates."
     ),
     inputSchema={
         "type": "object",
