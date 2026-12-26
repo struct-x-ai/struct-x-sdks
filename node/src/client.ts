@@ -112,6 +112,64 @@ const DOCUMENT_TIMEOUT_MS = 180_000;
  *  at most 20 MB, depending on the plan. */
 const DOCUMENT_MAX_BYTES = 32 * 1024 * 1024;
 
+/** The media types the document route accepts: a PDF, or a PNG / JPEG image
+ *  where the API has images enabled. The API checks the declared type against
+ *  the file's first bytes (the signatures below), so the SDK reads the type
+ *  from the bytes too. Anything that is not a PNG or JPEG is sent as a PDF, as
+ *  before images, and the API decides. */
+const PDF_MEDIA_TYPE = 'application/pdf';
+const PNG_MEDIA_TYPE = 'image/png';
+const JPEG_MEDIA_TYPE = 'image/jpeg';
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG_MAGIC = [0xff, 0xd8, 0xff];
+/** The API's per-image limits: 7 MiB of image bytes (so the base64 stays under
+ *  the model vendor's per-image cap) and 8000 px on the longest side. A plan
+ *  whose document limit is lower (free: 5 MiB) gets that lower limit; the API
+ *  enforces it. */
+const IMAGE_MAX_BYTES = 7 * 1024 * 1024;
+const IMAGE_MAX_EDGE_PX = 8000;
+
+function startsWith(bytes: Uint8Array, magic: number[]): boolean {
+  return bytes.length >= magic.length && magic.every((b, i) => bytes[i] === b);
+}
+
+/** `image/png` or `image/jpeg` when the bytes start with that signature, else
+ *  `application/pdf` (the API checks a PDF's `%PDF-` header itself). */
+function detectMediaType(bytes: Uint8Array): string {
+  if (startsWith(bytes, PNG_MAGIC)) return PNG_MEDIA_TYPE;
+  if (startsWith(bytes, JPEG_MAGIC)) return JPEG_MEDIA_TYPE;
+  return PDF_MEDIA_TYPE;
+}
+
+/** [width, height] from a PNG's IHDR chunk, or null if it has none there. The
+ *  API reads the same 24 bytes; a JPEG's pixel dimensions are left to the
+ *  API. */
+function pngDimensions(bytes: Uint8Array): [number, number] | null {
+  if (bytes.length < 24 || !startsWith(bytes, PNG_MAGIC)) return null;
+  if (String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!) !== 'IHDR') return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return [view.getUint32(16), view.getUint32(20)];
+}
+
+/** Refuse an image the API would refuse for its size (413
+ *  `document_too_large`) before uploading it. A PDF is not checked here. */
+function checkImage(bytes: Uint8Array, mediaType: string): void {
+  const mt = typeof mediaType === 'string' ? mediaType.trim().toLowerCase() : '';
+  if (mt !== PNG_MEDIA_TYPE && mt !== JPEG_MEDIA_TYPE) return;
+  if (bytes.byteLength > IMAGE_MAX_BYTES) {
+    throw new StructXError(
+      'image is larger than 7 MB; the API accepts PNG and JPEG images up to 7 MB (5 MB on the free plan)',
+    );
+  }
+  const dims = mt === PNG_MEDIA_TYPE ? pngDimensions(bytes) : null;
+  if (dims && Math.max(dims[0], dims[1]) > IMAGE_MAX_EDGE_PX) {
+    throw new StructXError(
+      `image is ${dims[0]} x ${dims[1]} px; the API accepts at most ${IMAGE_MAX_EDGE_PX} px per side ` +
+        '(about 2,500 px on the long edge is plenty)',
+    );
+  }
+}
+
 /** Base64 for Node (Buffer) and browsers (btoa), chunked to stay off the
  *  call-stack limit on large documents. */
 function toBase64(bytes: Uint8Array): string {
@@ -187,7 +245,9 @@ export interface ExtractFileOptions {
   maxCredits?: number;
   /** Forwarded as-is (e.g. `confidence_threshold`). */
   options?: Record<string, unknown>;
-  /** Defaults to `"application/pdf"`, the only type accepted today. */
+  /** Defaults to the type read from the file's first bytes: `"image/png"` or
+   *  `"image/jpeg"` for those signatures, otherwise `"application/pdf"`. Set
+   *  it to override; it is sent as given. */
   mediaType?: string;
   /** Defaults to 180 000 ms. */
   timeoutMs?: number;
@@ -402,11 +462,16 @@ export class StructX {
   }
 
   /**
-   * Extract structured data from a PDF (`POST /v1/extract/document`).
+   * Extract structured data from a PDF, or a PNG / JPEG image
+   * (`POST /v1/extract/document`).
    *
    * `document` is the file's bytes: a `Uint8Array` (so a Node `Buffer`) or an
-   * `ArrayBuffer`. Pass EXACTLY ONE of `schema` or `templateSlug`. The result
-   * has `confidence_source: "model"`: document confidence is reported per field
+   * `ArrayBuffer`. Pass EXACTLY ONE of `schema` or `templateSlug`. The media
+   * type is read from the bytes unless `mediaType` is set. Images may be at
+   * most 7 MB (5 MB on the free plan) and 8000 px per side. An image over
+   * 7 MB, or a PNG over 8000 px, rejects with `StructXError` before it is
+   * uploaded; the API checks the rest. The result has
+   * `confidence_source: "model"`: document confidence is reported per field
    * by the model, not grounded in text.
    *
    * Never retried automatically: the server may still finish (and charge) a
@@ -423,10 +488,12 @@ export class StructX {
         `document is larger than ${DOCUMENT_MAX_BYTES / (1024 * 1024)} MB; the API accepts at most 20 MB (by plan)`,
       );
     }
+    const mediaType = options.mediaType ?? detectMediaType(bytes);
+    checkImage(bytes, mediaType);
     const body: Record<string, unknown> = {
       document: {
         type: 'base64',
-        media_type: options.mediaType ?? 'application/pdf',
+        media_type: mediaType,
         data: toBase64(bytes),
       },
     };

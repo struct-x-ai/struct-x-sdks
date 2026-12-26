@@ -75,3 +75,109 @@ describe('extractFile', () => {
     expect(f).toHaveBeenCalledTimes(2);
   });
 });
+
+function png(width = 640, height = 480, size = 64): Uint8Array {
+  const out = new Uint8Array(Math.max(size, 24));
+  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
+  const view = new DataView(out.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return out;
+}
+
+function jpeg(size = 48): Uint8Array {
+  const out = new Uint8Array(size);
+  out.set([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]);
+  return out;
+}
+
+function sentDocument(f: { mock: { calls: unknown[] } }): { media_type: string; data: string } {
+  const calls = f.mock.calls as [string, RequestInit][];
+  const init = calls[calls.length - 1]![1];
+  return JSON.parse(init.body as string).document;
+}
+
+describe('extractFile with images', () => {
+  it.each([
+    ['a PDF', PDF, 'application/pdf'],
+    ['a PNG', png(), 'image/png'],
+    ['a JPEG', jpeg(), 'image/jpeg'],
+    ['an unknown signature (sent as before; the API decides)', new TextEncoder().encode('hello'), 'application/pdf'],
+    ['a PDF with junk before the header', new TextEncoder().encode('  %PDF-1.7'), 'application/pdf'],
+  ])('reads the media type of %s from its bytes', async (_label, bytes, expected) => {
+    const f = vi.fn(async () => json(OK));
+    await client(f as unknown as typeof fetch).extractFile(bytes as Uint8Array, { schema: SCHEMA });
+    const doc = sentDocument(f);
+    expect(doc.media_type).toBe(expected);
+    expect(Buffer.from(doc.data, 'base64')).toEqual(Buffer.from(bytes as Uint8Array));
+  });
+
+  it('sends a PDF body exactly as before', async () => {
+    const f = vi.fn(async () => json(OK));
+    await client(f as unknown as typeof fetch).extractFile(PDF, { templateSlug: 'finance.invoice' });
+    const init = (f.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.body).toBe(JSON.stringify({
+      document: { type: 'base64', media_type: 'application/pdf', data: Buffer.from(PDF).toString('base64') },
+      template_slug: 'finance.invoice',
+    }));
+  });
+
+  it('detects images in a Buffer, an ArrayBuffer and a subarray', async () => {
+    const f = vi.fn(async () => json(OK));
+    const c = client(f as unknown as typeof fetch);
+    await c.extractFile(Buffer.from(jpeg()), { schema: SCHEMA });
+    expect(sentDocument(f).media_type).toBe('image/jpeg');
+    await c.extractFile(png().slice().buffer, { schema: SCHEMA });
+    expect(sentDocument(f).media_type).toBe('image/png');
+    const padded = new Uint8Array(100);
+    padded.set(png(9000, 10), 10);
+    await expect(c.extractFile(padded.subarray(10, 74), { schema: SCHEMA })).rejects.toThrow(/9000 x 10 px/);
+  });
+
+  it('sends an explicit mediaType as given', async () => {
+    const f = vi.fn(async () => json(OK));
+    const c = client(f as unknown as typeof fetch);
+    await c.extractFile(png(), { schema: SCHEMA, mediaType: 'application/pdf' });
+    expect(sentDocument(f).media_type).toBe('application/pdf');
+    await c.extractFile(jpeg(), { schema: SCHEMA, mediaType: 'image/jpeg' });
+    expect(sentDocument(f).media_type).toBe('image/jpeg');
+  });
+
+  it('refuses images over 7 MB before uploading', async () => {
+    const f = vi.fn(async () => json(OK));
+    const c = client(f as unknown as typeof fetch);
+    await expect(c.extractFile(png(10, 10, 7 * 1024 * 1024 + 1), { schema: SCHEMA })).rejects.toThrow(/larger than 7 MB/);
+    await expect(c.extractFile(jpeg(7 * 1024 * 1024 + 1), { schema: SCHEMA })).rejects.toBeInstanceOf(StructXError);
+    // An explicit image type gets the image limit too (the API applies it by the declared type).
+    await expect(
+      c.extractFile(new Uint8Array(7 * 1024 * 1024 + 1), { schema: SCHEMA, mediaType: ' Image/PNG ' }),
+    ).rejects.toThrow(/larger than 7 MB/);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('sends a 7 MB image and a larger PDF', async () => {
+    const f = vi.fn(async () => json(OK));
+    const c = client(f as unknown as typeof fetch);
+    await c.extractFile(png(10, 10, 7 * 1024 * 1024), { schema: SCHEMA });
+    expect(sentDocument(f).media_type).toBe('image/png');
+    const bigPdf = new Uint8Array(8 * 1024 * 1024);
+    bigPdf.set(PDF);
+    await c.extractFile(bigPdf, { schema: SCHEMA });
+    expect(sentDocument(f).media_type).toBe('application/pdf');
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses a PNG over 8000 px per side, and leaves 8000 px and JPEG sizes to the API', async () => {
+    const f = vi.fn(async () => json(OK));
+    const c = client(f as unknown as typeof fetch);
+    await expect(c.extractFile(png(8001, 600), { schema: SCHEMA })).rejects.toThrow(/8001 x 600 px.*8000 px per side/);
+    await expect(c.extractFile(png(600, 9000), { schema: SCHEMA })).rejects.toThrow(/8000 px per side/);
+    expect(f).not.toHaveBeenCalled();
+    await c.extractFile(png(8000, 8000), { schema: SCHEMA });
+    const noIhdr = png(9000, 9000);
+    noIhdr.set([0x58, 0x58, 0x58, 0x58], 12);
+    await c.extractFile(noIhdr, { schema: SCHEMA });
+    await c.extractFile(jpeg(), { schema: SCHEMA });
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+});
