@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "structx-mcp"
-version = "0.5.0"
+version = "0.6.0"
 description = "Model Context Protocol server for struct-x — install in Claude Desktop, Cursor, Windsurf, or any MCP-compatible client to give your agent structured-extraction superpowers."
 readme = "README.md"
 requires-python = ">=3.10"

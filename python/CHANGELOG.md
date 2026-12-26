@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-26
+
 ### Added
 
 - **`extract_file()` accepts PNG and JPEG images** (sync and async), the way `POST /v1/extract/document` does now. `media_type` defaults to `None`, which means the type is read from the file's first bytes: `image/png` or `image/jpeg` for those signatures, otherwise `application/pdf`. The file name is not used. Pass `media_type` to override; it is sent as given.
