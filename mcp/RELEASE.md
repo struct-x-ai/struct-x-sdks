@@ -28,11 +28,9 @@ git tag structx-mcp-v0.4.0 -m "structx-mcp 0.4.0 — 26 tools, adds structx_extr
 git push origin structx-mcp-v0.4.0
 curl -s https://pypi.org/pypi/structx-mcp/0.4.0/json | jq '.info.version'   # confirm live
 
-# 4. Only after PyPI shows the new version live, point the Claude plugin at it:
-#    in claude-plugin/.claude-plugin/plugin.json, change "structx-mcp==<old>" in
-#    mcpServers.structx.args to the new version and raise the plugin "version"
-#    (users stay on the old copy until "version" changes). Then validate and merge:
-claude plugin validate --strict ./claude-plugin
+# 4. Only after PyPI shows the new version live, set both "version" fields in
+#    mcp/server.json to it (the official MCP registry reads that file) and merge.
+#    The Claude plugin needs no change: it uses the hosted server, not this package.
 ```
 
 Local build-verify (optional, before tagging — CI still owns the upload):
@@ -92,9 +90,9 @@ Paste these field values into the form:
 ```
 Name:               Struct-X (structx-mcp)
 Description:        Structured-extraction MCP server. Turn raw HTML, markdown,
-                    text, JSON or PDFs into validated typed JSON using JSON
+                    text, JSON, PDFs or images into validated typed JSON using JSON
                     schemas, with per-field confidence scores. 26 tools cover
-                    extraction (incl. batch and PDF documents), catalog
+                    extraction (incl. batch, PDFs and images), catalog
                     browsing + cost/version introspection, personal-schema
                     management, schema inference + augmentation,
                     canonical-framework projection, synthetic-dataset
@@ -164,24 +162,24 @@ curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.str
 3. **Official registry** (`mcp-publisher publish` with `server.json`) — this is what feeds **PulseMCP** and other aggregators automatically.
 4. **mcp.so** — paste the field block into https://mcp.so/submit.
 
-Anthropic's Claude directory takes submissions through a developer portal, but it doesn't list this server yet; see "Claude plugin (Claude Code)" below.
+Anthropic's Claude directory is separate from these registries; see "Claude plugin (Claude Code)" below.
 
 ## Claude plugin (Claude Code)
 
-`claude-plugin/` packages this server as a Claude plugin: it starts `uvx structx-mcp==<pinned version>` on the user's machine, asks for the Struct-X API key when the plugin is enabled, and adds a `structured-extraction` skill. `.claude-plugin/marketplace.json` at the repo root makes this repository the plugin's marketplace.
-
-**What works today.** The plugin on `main` works for Claude Code users through our own marketplace:
+`claude-plugin/` connects Claude Code to the hosted MCP server at `https://api.struct-x.ai/mcp`, asks for the Struct-X API key when the plugin is enabled, and adds a `structured-extraction` skill. It does not run or pin the `structx-mcp` package, so a package release needs no plugin change. `.claude-plugin/marketplace.json` at the repo root makes this repository the plugin's marketplace:
 
 ```bash
 claude plugin marketplace add struct-x-ai/struct-x-sdks
 claude plugin install struct-x@struct-x
 ```
 
-**Not listed in Anthropic's directory.** On 2026-11-27 the directory's developer portal (claude.ai/directory/manage) refused the plugin. The directory accepts plugins whose MCP server runs on the user's computer only from Verified organizations, and Struct-X isn't one. There is no application for Verified status: Anthropic promotes listed connectors to it on its own. Until then, a plugin from us may only reference an MCP server at a public `https://` URL, and listing that server as a connector (which also reaches claude.ai chat, the desktop and mobile apps, and Cowork) requires OAuth 2.0 sign-in rather than an API key.
+**Claude directory.** The plugin was submitted through the developer portal (claude.ai/directory/manage) on 2026-11-28; its status is under **Submissions**. The directory scans new commits on the tracked branch, so validate before merging any change under `claude-plugin/`, and raise the plugin `version` when users should receive the change:
 
-**Keep the server entry local until a hosted server exists.** Leave `mcpServers.structx` in `plugin.json` as the local `uvx` command. Pointing it at a hosted URL before `api.struct-x.ai` serves MCP would break every existing install. Switch it only once the hosted endpoint is live, then run **Validate** in the portal again.
+```bash
+claude plugin validate --strict ./claude-plugin
+```
 
-**Keep the pin current.** Each `structx-mcp` release needs the plugin bump in step 4 of "Publish to PyPI (CI)" above, or plugin users keep running the old server.
+**Connector.** Listing the hosted server as a connector (claude.ai chat, the desktop and mobile apps, Cowork) is a separate submission and requires OAuth 2.0 sign-in.
 
 ## Rollback
 
