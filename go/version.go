@@ -20,4 +20,4 @@ package structx
 // 0.3.0 aligns with the sibling SDKs' 0.6.0 release: Usage and the
 // personal-schema methods work with an API key, AugmentSchema calls
 // /augment (new required content), and BrowseTemplates pages the catalog.
-const Version = "0.3.0"
+const Version = "0.4.0"

@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-26
+
 ### Added
 
 - **`ExtractFile` accepts PNG and JPEG images**, the way `POST /v1/extract/document` does now. When `ExtractFileRequest.MediaType` is empty, the type is read from the document's bytes: `image/png` or `image/jpeg` for those signatures, otherwise `application/pdf`. A non-empty `MediaType` is sent as given.

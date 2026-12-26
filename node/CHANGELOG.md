@@ -4,6 +4,8 @@ All notable changes to `@struct-x/sdk` will be documented here.
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-26
+
 ### Added
 
 - **`extractFile()` accepts PNG and JPEG images**, the way `POST /v1/extract/document` does now. When `mediaType` is not set, the type is read from the bytes: `image/png` or `image/jpeg` for those signatures, otherwise `application/pdf`. An explicit `mediaType` is sent as given.
