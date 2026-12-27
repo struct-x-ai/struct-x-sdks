@@ -1,6 +1,6 @@
 {
   "name": "struct-x",
-  "description": "Struct-X plugins for Claude Code: structured extraction from HTML, text, JSON and PDFs into validated, typed JSON.",
+  "description": "Struct-X plugins for Claude Code: structured extraction from HTML, text, JSON, PDFs and images into validated, typed JSON.",
   "owner": {
     "name": "Struct-X",
     "email": "support@struct-x.ai",

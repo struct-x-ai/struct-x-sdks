@@ -1,8 +1,8 @@
 {
   "name": "struct-x",
   "displayName": "Struct-X",
-  "version": "2.0.0",
-  "description": "Turn HTML, markdown, text, JSON or PDFs into validated, typed JSON with per-field confidence scores, using a JSON Schema you supply or a template from the Struct-X catalog.",
+  "version": "2.0.1",
+  "description": "Turn HTML, markdown, text, JSON, PDFs or images into validated, typed JSON with per-field confidence scores, using a JSON Schema you supply or a template from the Struct-X catalog. AI models run by OpenAI, Anthropic and Google write the results: Struct-X sends your content and schema to one or more of them to extract data, draft schemas, match templates and generate synthetic data. Uploaded PDFs and images go only to Anthropic.",
   "author": {
     "name": "Struct-X",
     "email": "support@struct-x.ai",

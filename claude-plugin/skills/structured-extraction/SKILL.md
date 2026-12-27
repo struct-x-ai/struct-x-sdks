@@ -1,6 +1,6 @@
 ---
 name: structured-extraction
-description: Extract validated, typed JSON from web pages, HTML, text, JSON API responses, emails or PDFs with the Struct-X tools. Use when the user wants fields pulled out of content into a fixed shape, wants a JSON Schema drafted from a sample, or wants records normalized to a framework such as OpenTelemetry or OCSF.
+description: Extract validated, typed JSON from web pages, HTML, text, JSON API responses, emails, PDFs or images with the Struct-X tools. Use when the user wants fields pulled out of content into a fixed shape, wants a JSON Schema drafted from a sample, or wants records normalized to a framework such as OpenTelemetry or OCSF.
 ---
 
 # Structured extraction with Struct-X
@@ -27,17 +27,17 @@ When you write or edit a schema yourself:
 | --- | --- |
 | Text, HTML, markdown or JSON already in the conversation | `structx_extract` with `content` |
 | A public web page | `structx_extract_from_url` (HTTPS only; the Struct-X servers fetch it and follow no redirects, so give it the final URL). If the tool isn't listed, URL fetching isn't enabled |
-| A PDF | `structx_extract_document` with the PDF's bytes as `document_base64` (up to about 3 MB); set `max_credits` for large files. If the tool isn't listed, document extraction isn't enabled for this account |
+| A PDF, or a PNG or JPEG image | `structx_extract_document` with the file's bytes as `document_base64` (up to about 3 MB); set `max_credits` for large files. If the tool isn't listed, document extraction isn't enabled for this account |
 | Many items with the same shape | `structx_extract_batch` (up to 100 items per call, 500 KB each) instead of looping `structx_extract` |
 
 With a template, `tier` controls how many fields come back: start with `required` and raise it to `recommended`, `optional` or `extended` only when the user needs more fields.
 
-## 3. Check cost before large jobs
+## 3. Check size and credits before large jobs
 
-- `structx_template_cost_estimate` previews the credit cost of a template at each tier without running a model.
+- `structx_template_cost_estimate` estimates a template's field count at every tier, and its token use at the `tier` you pass, without running a model. It does not predict the credit cost: its `estimated_credits` is always 1, and the real charge depends on the size of the content and of the result.
 - `structx_usage` shows credits used and the daily limit. Check it before a batch, and after a rate-limit error to tell a spent quota from a brief throttle.
 
-Tell the user the expected cost before a job that will use a large share of their remaining credits.
+Tell the user before a job that is likely to use a large share of their remaining credits.
 
 ## 4. Report results honestly
 
